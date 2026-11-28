@@ -38,7 +38,7 @@
 - `pipeline/deploy.py`：`dist/` の写しを検査し、`gh-pages` へ履歴なしの単一コミットで force push
 - `pipeline/daily.py`：自動実行の入口（ビルド成功時のみ公開）
 - `pipeline/sample.py`：画面確認用の合成データ
-- `site/`：画面（`index.html`、`app.js`、`style.css`、`robots.txt`）
+- `site/`：画面（`index.html`、`app.js`、`style.css`、`icon.svg`（タブ・ブックマーク用アイコン）、`robots.txt`）
 - `tests/test_pipeline.py`：統合・検証・暗号化・Notion行の解釈のテスト
 - `run_daily.ps1`、`register_task.ps1`：Windows タスク（`HibiRhythm-Daily`、毎日 14:00）用
 

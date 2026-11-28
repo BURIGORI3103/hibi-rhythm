@@ -25,7 +25,7 @@ PC_GAP_MERGE_SECONDS = 60    # タイムライン描画用に、これ以下の�
 LONG_NOT_AFK_SECONDS = 21600  # not-afk がこれ以上連続した日は「参考値」（ActivityWarch の同名の値と同じ）
 
 # 公開してよいファイルはこれだけ。build はこの一式だけを作り、deploy はこれ以外があれば止まる。
-STATIC_FILES = ("app.js", "index.html", "robots.txt", "style.css")
+STATIC_FILES = ("app.js", "icon.svg", "index.html", "robots.txt", "style.css")
 DATA_FILE = "data.enc.json"
 PUBLISH_FILES = frozenset((*STATIC_FILES, DATA_FILE, ".nojekyll"))
 
