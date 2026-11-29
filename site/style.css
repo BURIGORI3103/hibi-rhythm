@@ -187,18 +187,18 @@ button { font: inherit; color: inherit; }
 .card-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 
 /* ---------- その日 ----------
-   ライトはごく薄い肌色（朝の光）の面、ダークは藍色の「夜の窓」。欄の中だけ色の変数を置き換える。 */
+   ライトは白い面、ダークは藍色の「夜の窓」。欄の中だけ色の変数を置き換える。 */
 .day {
-  --ink-2: #4d4a5e;
-  --muted: #67606e;
-  --grid: rgba(120, 78, 40, 0.13);
-  --axis: rgba(120, 78, 40, 0.3);
-  --track: rgba(120, 78, 40, 0.08);
-  --wash: rgba(120, 78, 40, 0.05);
-  --surface: #fffaf5;
-  --day-top: #fdf2e8;
-  --day-bottom: #f9e8d9;
-  --day-line: rgba(120, 78, 40, 0.1);
+  --ink-2: #474b66;
+  --muted: #5f6380;
+  --grid: rgba(22, 26, 53, 0.1);
+  --axis: rgba(22, 26, 53, 0.24);
+  --track: rgba(22, 26, 53, 0.06);
+  --wash: rgba(22, 26, 53, 0.035);
+  --surface: #ffffff;
+  --day-top: #ffffff;
+  --day-bottom: #f7f8fc;
+  --day-line: rgba(22, 26, 53, 0.08);
 
   position: relative; min-width: 0; color: var(--ink);
   background: linear-gradient(180deg, var(--day-top) 0%, var(--day-bottom) 100%);
