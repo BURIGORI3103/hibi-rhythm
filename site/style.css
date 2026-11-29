@@ -187,36 +187,55 @@ button { font: inherit; color: inherit; }
 .block > h2, .card-head, #table-details > summary { padding-bottom: 12px; border-bottom: 1px solid var(--axis); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 
-/* ---------- その日（夜の窓） ---------- */
+/* ---------- その日 ----------
+   ライトはごく薄い肌色（朝の光）の面、ダークは藍色の「夜の窓」。欄の中だけ色の変数を置き換える。 */
 .day {
-  /* 欄の中だけ夜の色に置き換える（ライト／ダーク共通） */
-  color-scheme: dark;
-  --ink: #eef0ff;
-  --ink-2: #c0c4e8;
-  --muted: #959bc8;
-  --grid: rgba(255, 255, 255, 0.1);
-  --axis: rgba(255, 255, 255, 0.24);
-  --track: rgba(255, 255, 255, 0.07);
-  --wash: rgba(255, 255, 255, 0.05);
-  --surface: #262a62;
-  --sleep: #a3a8ff;
-  --sleep-soft: #3a3f8a;
-  --sleep-hatch: #a3a8ff;
-  --pc: #ffb347;
-  --pc-edge: #ffb347;
-  --stage-deep: #6a6fe0;
-  --stage-rem: #a3a8ff;
-  --stage-light: #d6d8ff;
-  --warn: #ff9fb9;
-  --warn-ink: #191c45;
-  --focus: #d0d3ff;
+  --ink-2: #4d4a5e;
+  --muted: #67606e;
+  --grid: rgba(120, 78, 40, 0.13);
+  --axis: rgba(120, 78, 40, 0.3);
+  --track: rgba(120, 78, 40, 0.08);
+  --wash: rgba(120, 78, 40, 0.05);
+  --surface: #fffaf5;
+  --day-top: #fdf2e8;
+  --day-bottom: #f9e8d9;
+  --day-glow: #fffaf4;
+  --day-line: rgba(120, 78, 40, 0.1);
+  --glow-sleep: rgba(62, 67, 168, 0.18);
+  --glow-pc: rgba(224, 138, 30, 0.3);
 
   position: relative; min-width: 0; color: var(--ink);
   background:
-    radial-gradient(circle at 26% 270px, var(--night-glow) 0, rgba(43, 47, 114, 0) 300px),
-    linear-gradient(180deg, var(--night) 0%, var(--night-deep) 100%);
-  box-shadow: inset 0 0 0 1px var(--night-line);
+    radial-gradient(circle at 26% 270px, var(--day-glow) 0, transparent 300px),
+    linear-gradient(180deg, var(--day-top) 0%, var(--day-bottom) 100%);
+  box-shadow: inset 0 0 0 1px var(--day-line);
   border-radius: 32px; padding: 26px 40px 34px;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .day {
+    color-scheme: dark;
+    --ink: #eef0ff; --ink-2: #c0c4e8; --muted: #959bc8;
+    --grid: rgba(255, 255, 255, 0.1); --axis: rgba(255, 255, 255, 0.24); --track: rgba(255, 255, 255, 0.07);
+    --wash: rgba(255, 255, 255, 0.05); --surface: #262a62;
+    --sleep: #a3a8ff; --sleep-soft: #3a3f8a; --sleep-hatch: #a3a8ff; --pc: #ffb347; --pc-edge: #ffb347;
+    --stage-deep: #6a6fe0; --stage-rem: #a3a8ff; --stage-light: #d6d8ff;
+    --warn: #ff9fb9; --warn-ink: #191c45; --focus: #d0d3ff;
+    --day-top: var(--night); --day-bottom: var(--night-deep); --day-glow: var(--night-glow); --day-line: var(--night-line);
+    --glow-sleep: rgba(163, 168, 255, 0.45); --glow-pc: rgba(255, 179, 71, 0.55);
+  }
+}
+@media screen {
+  :root[data-theme="dark"] .day {
+    color-scheme: dark;
+    --ink: #eef0ff; --ink-2: #c0c4e8; --muted: #959bc8;
+    --grid: rgba(255, 255, 255, 0.1); --axis: rgba(255, 255, 255, 0.24); --track: rgba(255, 255, 255, 0.07);
+    --wash: rgba(255, 255, 255, 0.05); --surface: #262a62;
+    --sleep: #a3a8ff; --sleep-soft: #3a3f8a; --sleep-hatch: #a3a8ff; --pc: #ffb347; --pc-edge: #ffb347;
+    --stage-deep: #6a6fe0; --stage-rem: #a3a8ff; --stage-light: #d6d8ff;
+    --warn: #ff9fb9; --warn-ink: #191c45; --focus: #d0d3ff;
+    --day-top: var(--night); --day-bottom: var(--night-deep); --day-glow: var(--night-glow); --day-line: var(--night-line);
+    --glow-sleep: rgba(163, 168, 255, 0.45); --glow-pc: rgba(255, 179, 71, 0.55);
+  }
 }
 .day-nav { display: flex; align-items: center; gap: 10px; }
 .day-nav h2 {
@@ -233,8 +252,8 @@ button { font: inherit; color: inherit; }
 
 .day-body { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px 56px; align-items: center; margin-top: 20px; }
 .day-dial { max-width: 360px; width: 100%; padding: 14px; }
-.day .arc-sleep { filter: drop-shadow(0 0 6px rgba(163, 168, 255, 0.45)); }
-.day .arc-pc { filter: drop-shadow(0 0 5px rgba(255, 179, 71, 0.55)); }
+.day .arc-sleep { filter: drop-shadow(0 0 6px var(--glow-sleep)); }
+.day .arc-pc { filter: drop-shadow(0 0 5px var(--glow-pc)); }
 .day .dial .arc { animation: dial-in 0.6s ease-out both; }
 @keyframes dial-in { from { opacity: 0; } to { opacity: 1; } }
 
