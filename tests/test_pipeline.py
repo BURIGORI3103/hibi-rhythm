@@ -870,9 +870,16 @@ class ReviewRegressionTests(unittest.TestCase):
                        {"pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": -60, "afk": 0}},
                        {"pc": {**legacy_pc, "state": "none", "unknown": -1}},
                        {"pc": {"state": "missing", "segments": [], "active": -60}},
-                       {"pc": {"state": "none", "segments": []}}):
+                       {"pc": {"state": "none", "segments": []}},
+                       # 稼働秒数の入った旧版の「記録なし」と、空の日として消す前の項目の崩れ（2026-11-29 レビュー）
+                       {"pc": {**legacy_pc, "state": "none"}},
+                       {"pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": 0, "afk": 0}, "steps": -1},
+                       {"pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": 0, "afk": 0}, "memo": "x"},
+                       {"pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": 0, "afk": 0}, "warnings": "x"}):
             with self.subTest(broken=broken), self.assertRaises(ValueError):
                 refresh({"date": DAY.isoformat(), **broken})
+        with self.assertRaises(ValueError):   # 日付の形式が崩れた空の日も消さない
+            refresh({"date": "2026-1-5", "pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": 0, "afk": 0}})
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "days"
             root.mkdir()
@@ -885,6 +892,19 @@ class ReviewRegressionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build.collect_records([later - timedelta(days=1)], {}, later)
             self.assertEqual((root / f"{DAY}.json").read_text(encoding="utf-8"), original)
+        # まだ終わっていない日の空のファイルも、消さずに止める（2026-11-29 レビュー）
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "days"
+            root.mkdir()
+            empty = json.dumps({"date": DAY.isoformat(),
+                                "pc": {**legacy_pc, "state": "none", "active": 0, "not_afk": 0, "afk": 0}})
+            (root / f"{DAY}.json").write_text(empty, encoding="utf-8")
+            with (patch.object(build, "DAYS_DIR", root),
+                  patch.object(build.collect_pc, "collect", return_value={}),
+                  patch.object(build.collect_sleep, "collect", return_value=({}, []))):
+                with self.assertRaises(ValueError):
+                    build.collect_records([DAY - timedelta(days=1)], {}, DAY)
+            self.assertEqual((root / f"{DAY}.json").read_text(encoding="utf-8"), empty)
 
     def test_failed_second_deletion_restores_the_first(self):
         import os

@@ -85,6 +85,9 @@ def collect_records(days, env, today=None):
     restore_previous(staging, DAYS_DIR)
     empty_saved_days = set()
     saved = within(load_saved(DAYS_DIR, empty_saved_days), start)
+    for day in sorted(empty_saved_days):   # 消す対象になる空の日も、終わった日でなければ原本を残して止める
+        if day >= today.isoformat():
+            raise ValueError(f"保存済みレコード {day}.json はまだ終わっていない日です（原本を残して中止しました）")
     validate_dataset(saved, today, start)
     pc = collect_pc.collect(days, env.get("ACTIVITYWATCH_PROJECT") or DEFAULT_ACTIVITYWATCH_PROJECT)
     daily, sessions = collect_sleep.collect(env.get("NOTION_TOKEN"), env.get("NOTION_HEALTH_DATA_SOURCE_ID"),

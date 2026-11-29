@@ -192,6 +192,8 @@ def refresh(record):
         else:
             del record["warnings"]
     if "sleep" not in record and "pc" not in record:
+        # 呼び出し元はこの日のファイルを消すため、残りの項目も壊れていないことを確かめてから空の日とする
+        validate_top_level(record)
         return None
     return record
 
@@ -227,12 +229,8 @@ def require(condition, day, message):
         raise ValueError(f"{day}：{message}")
 
 
-def validate(record):
-    """構造と値を確かめ、あり得ないレコードは公開せず停止する。
-
-    新しく作ったレコードにも、data/days/ に保存済みのレコードにも同じ検証を通す。
-    想定外の項目も拒否する（アプリ名と時間以外がいつのまにか混ざるのを防ぐ）。
-    """
+def validate_top_level(record):
+    """日付・項目名・歩数・注意書きを確かめ、日付を返す（睡眠・PCの中身は見ない）。"""
     if not isinstance(record, dict) or not isinstance(record.get("date"), str):
         raise ValueError("日付のないレコードがあります")
     day = record["date"]
@@ -241,12 +239,22 @@ def validate(record):
     except ValueError:
         valid_date = False
     require(valid_date, day, "日付が YYYY-MM-DD 形式ではありません")
-    require(set(record) <= RECORD_KEYS and ("sleep" in record or "pc" in record), day,
-            "レコードの項目が想定と違います（睡眠もPCもない日は記録しません）")
+    require(set(record) <= RECORD_KEYS, day, "レコードの項目が想定と違います")
     require("steps" not in record or (is_number(record["steps"]) and 0 <= record["steps"] <= 200000),
             day, f"歩数が不正です（{record.get('steps')!r}）")
     warnings = record.get("warnings", [])
     require(isinstance(warnings, list) and all(isinstance(item, str) for item in warnings), day, "注意書きの形式が不正です")
+    return day
+
+
+def validate(record):
+    """構造と値を確かめ、あり得ないレコードは公開せず停止する。
+
+    新しく作ったレコードにも、data/days/ に保存済みのレコードにも同じ検証を通す。
+    想定外の項目も拒否する（アプリ名と時間以外がいつのまにか混ざるのを防ぐ）。
+    """
+    day = validate_top_level(record)
+    require("sleep" in record or "pc" in record, day, "レコードの項目が想定と違います（睡眠もPCもない日は記録しません）")
     if "sleep" in record:
         validate_sleep(day, record["sleep"])
     if "pc" in record:
@@ -326,6 +334,8 @@ def validate_legacy_pc(day, pc):
             day, "旧版のPCのウィンドウ記録と重なるAFK欠測秒数が不正です")
     rest = {key: value for key, value in pc.items() if key not in LEGACY_PC_KEYS}
     validate_pc(day, {**rest, "state": "ok"}, require_recorded=False)
+    # 旧版の「記録なし」は稼働秒数を持たない。秒数が入っていれば欠測扱いで消さない
+    require(not pc_recorded(rest), day, "旧版の記録なしのPCレコードに操作中・離席の秒数が入っています")
 
 
 def validate_dataset(records, today, start=None):
