@@ -150,6 +150,7 @@
     hatch.append(svg('rect', { width: 5, height: 5 }, 'hatch-bg'), svg('rect', { width: 1.4, height: 5 }, 'hatch-line'));
     defs.append(hatch);
     root.append(defs);
+    root.append(svg('circle', { cx: 120, cy: 120, r: 44 }, 'dial-face'));
     root.append(svg('circle', { cx: 120, cy: 120, r: 86 }, 'dial-track track-sleep'), svg('circle', { cx: 120, cy: 120, r: 60 }, 'dial-track track-pc'));
     root.append(svg('circle', { cx: 120, cy: 120, r: 104 }, 'dial-ticks'));
     for (const hour of [0, 6, 12, 18]) {
@@ -201,7 +202,14 @@ ${clock(a)}〜${clock(b)}${amount}`));
       sleepNote.replaceChildren();
     } else {
       if (range[0] === range[1]) sleepValue.append(durNode(range[1]));
-      else sleepValue.append(durNode(range[0]), '〜', document.createElement('wbr'), durNode(range[1]));
+      else {
+        // 幅のある値は「下限〜」と「上限」の間でだけ折り返す（時間と分の間では切らない）
+        const low = el('span', 'dur');
+        low.append(durNode(range[0]), el('span', 'range-sep', '〜'));
+        const high = el('span', 'dur');
+        high.append(durNode(range[1]));
+        sleepValue.append(low, document.createElement('wbr'), high);
+      }
       sleepNote.replaceChildren(el('span', null, '0〜24時に眠っていた時間'));
       if (rec.sleep.state === 'partial') sleepNote.append(badge('一部不明'));
     }
@@ -363,7 +371,8 @@ ${clock(a)}〜${clock(b)}${amount}`));
   function average(values) {
     return values.reduce((sum, value) => sum + value, 0) / values.length;
   }
-  function chart(title, keyClass, avgText, top, dates, tips, bars) {
+  // avg は記録のある日の平均 [下限, 上限]（分）。記録のある日がなければ null で、線を引かない
+  function chart(title, keyClass, avgText, top, dates, tips, bars, avg, avgClass) {
     const wrap = el('div', 'chart');
     const head = el('div', 'chart-head');
     head.append(el('span', `key ${keyClass}`), el('span', null, title), el('span', 'avg', avgText));
@@ -373,6 +382,13 @@ ${clock(a)}〜${clock(b)}${amount}`));
       tick.style.bottom = `${(minutes / top) * 100}%`;
       tick.append(el('span', null, `${minutes / 60}時間`));
       plot.append(tick);
+    }
+    if (avg) {
+      const line = el('div', `avg-line ${avgClass}`);
+      line.style.bottom = `${(avg[0] / top) * 100}%`;
+      line.style.height = `${((avg[1] - avg[0]) / top) * 100}%`;
+      line.setAttribute('aria-hidden', 'true');
+      plot.append(line);
     }
     const cols = el('div', 'cols');
     const labels = el('div', 'xlabels');
@@ -411,10 +427,12 @@ ${clock(a)}〜${clock(b)}${amount}`));
 
     const knownSleep = sleeps.filter(Boolean);
     let sleepAvg = '記録のある日がありません';
+    let sleepMean = null;
     if (knownSleep.length) {
       const low = average(knownSleep.map((range) => range[0]));
       const high = average(knownSleep.map((range) => range[1]));
-      sleepAvg = `平均 ${whole(low) === whole(high) ? hm(high) : `${hm(low)}〜${hm(high)}`}（記録のある${knownSleep.length}日）`;
+      sleepMean = [low, high];
+      sleepAvg =`平均 ${whole(low) === whole(high) ? hm(high) : `${hm(low)}〜${hm(high)}`}（記録のある${knownSleep.length}日）`;
     }
     const sleepBars = sleeps.map((range) => {
       if (!range) return null;
@@ -444,9 +462,10 @@ ${clock(a)}〜${clock(b)}${amount}`));
       return `${dayLabel(date)}\nPC ${rec ? pcText(rec.pc, hm) : BLANK}${mark ? `（${mark}）` : ''}`;
     });
 
+    const pcMean = knownPc.length ? [average(knownPc), average(knownPc)] : null;
     box.replaceChildren(
-      chart('睡眠（0〜24時）', 'key-sleep', sleepAvg, top, dates, sleepTips, sleepBars),
-      chart('PC（操作中と判定された時間）', 'key-pc', pcAvg, top, dates, pcTips, pcBars),
+      chart('睡眠（0〜24時）', 'key-sleep', sleepAvg, top, dates, sleepTips, sleepBars, sleepMean, 'avg-sleep'),
+      chart('PC（操作中と判定された時間）', 'key-pc', pcAvg, top, dates, pcTips, pcBars, pcMean, 'avg-pc'),
     );
   }
 
