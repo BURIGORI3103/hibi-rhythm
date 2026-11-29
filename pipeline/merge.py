@@ -124,7 +124,7 @@ def pc_recorded(pc):
     return any(pc.get(key, 0) > 0 for key in ("active", "not_afk", "afk"))
 
 
-def build_pc(pc):
+def build_pc(pc, day="?"):
     """PCの項目を作る。ActivityWatch が何も記録できなかった日は None（記録しない）。"""
     if pc is None:
         return None
@@ -145,7 +145,12 @@ def build_pc(pc):
         "apps": shown,
         "apps_other": {"count": len(rest), "seconds": sum(app["seconds"] for app in rest)},
     }
-    return result if pc_recorded(result) else None
+    if pc_recorded(result):
+        return result
+    # 記録できた時間がない日は記録しないが、負の秒数など壊れた出力を「記録なし」と取り違えると
+    # 呼び出し元が保存済みの日を消すため、形式を確かめてから None にする
+    validate_pc(day, {**result, "state": "ok"}, require_recorded=False)
+    return None
 
 
 def refresh(record):
@@ -204,7 +209,7 @@ def build_record(day, pc, daily, sessions):
     分からない側の項目は持たない。歩数は睡眠かPCを記録する日にだけ添える。
     """
     sleep, warnings = build_sleep(day, daily, sessions)
-    pc = build_pc(pc)
+    pc = build_pc(pc, day.isoformat())
     if sleep is None and pc is None:
         return None
     record = {"date": day.isoformat()}

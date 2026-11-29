@@ -13,6 +13,7 @@ dist/ が書き換わっても、検査していない内容が送信される�
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -29,8 +30,17 @@ from .merge import validate_dataset
 BRANCH = "gh-pages"
 
 
+GIT_TIMEOUT_SECONDS = 300
+# 日次の隠しタスクで認証の入力待ちのまま止まらないよう、プロンプトを出させない
+GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+
+
 def git(*args, cwd, raw=False):
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+    try:
+        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, env=GIT_ENV,
+                                timeout=GIT_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"git {args[0]} が{GIT_TIMEOUT_SECONDS}秒で終わりませんでした。ネットワークと認証を確認してください") from None
     if result.returncode != 0:
         if args[0] in ("ls-remote", "push"):
             raise RuntimeError(f"git {args[0]} に失敗しました。並行更新、認証、ネットワーク、リモートの設定を確認してください")

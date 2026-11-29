@@ -846,6 +846,24 @@ if __name__ == "__main__":
 class ReviewRegressionTests(unittest.TestCase):
     """2026-11-22 のレビュー指摘の再発防止（合成データのみ）。"""
 
+    def test_broken_activitywarch_output_is_not_taken_as_no_record(self):
+        # 2026-11-29 レビュー：負の秒数を「記録なし」として None にすると、保存済みの日が消える
+        zero = dict(active_seconds=0, not_afk_seconds=0, afk_seconds=0, window_seconds=0, unknown_seconds=86400,
+                    longest_not_afk_seconds=0, apps=[], hours=[0.0] * 24, spans=[])
+        self.assertIsNone(build_record(DAY, pc(**zero), None, []))   # 正しく0秒の日は従来どおり記録しない
+        with self.assertRaises(ValueError):
+            build_record(DAY, pc(**{**zero, "active_seconds": -60, "not_afk_seconds": -60}), None, [])
+
+    def test_deploy_git_does_not_wait_for_prompt_or_forever(self):
+        import subprocess
+        from unittest.mock import patch
+        from pipeline import deploy
+        with patch.object(deploy.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 1)) as run:
+            with self.assertRaises(RuntimeError):
+                deploy.git("ls-remote", cwd=".")
+        self.assertEqual(run.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+        self.assertEqual(run.call_args.kwargs["timeout"], deploy.GIT_TIMEOUT_SECONDS)
+
     def test_corrupt_saved_day_is_not_mistaken_for_empty_and_is_kept(self):
         import tempfile
         from datetime import timedelta
