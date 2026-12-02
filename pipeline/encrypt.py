@@ -29,6 +29,35 @@ def normalize(passphrase):
     return unicodedata.normalize("NFKC", passphrase).strip(EDGE_CHARS)
 
 
+MIN_DISTINCT_CHARS = 6
+
+
+def passphrase_problem(passphrase, min_length):
+    """合言葉が弱ければ理由を、問題なければ None を返す。
+
+    暗号文は公開されるため、手元で何度でも総当たりできる。長さに加え、同じ文字や短い繰り返し、
+    連番のように推測しやすい形を断る（合言葉の中身は理由に含めない）。
+    """
+    text = normalize(passphrase)
+    if len(text) < min_length:
+        return f"{min_length}文字以上にしてください"
+    if len(set(text.casefold())) < MIN_DISTINCT_CHARS:
+        return f"異なる文字を{MIN_DISTINCT_CHARS}種類以上使ってください"
+    for size in range(1, 5):
+        unit = text[:size]
+        if len(text) % size == 0 and unit * (len(text) // size) == text:
+            return "短い文字列の繰り返しにしないでください"
+    steps = set()
+    for a, b in zip(text, text[1:]):
+        step = ord(b) - ord(a)
+        if a.isdigit() and b.isdigit() and abs(step) == 9:
+            step = -step // 9   # 「…890…」「…098…」のように 9 と 0 で一周する数字の並びも連番とみなす
+        steps.add(step)
+    if steps <= {1} or steps <= {-1}:
+        return "連続した文字の並び（abcdef… や 123456… など）にしないでください"
+    return None
+
+
 def check_envelope(envelope):
     """封筒が、この実装の出力形式そのものであることを確かめる。平文や別形式なら ValueError。"""
     expected = {"v": 1, "kdf": "PBKDF2-SHA256", "iterations": ITERATIONS, "cipher": "AES-256-GCM",

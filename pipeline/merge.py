@@ -74,7 +74,24 @@ def pc_segments(spans):
             merged[-1][1] = max(merged[-1][1], b)
         else:
             merged.append([a, b, b - a])
-    return [[round(a / 60, 1), round(b / 60, 1), round(active / 60, 1)] for a, b, active in merged]
+    result = []
+    for a, b, active in merged:
+        start, end, minutes = round(a / 60, 1), round(b / 60, 1), round(active / 60, 1)
+        # 数秒だけの区間は丸めると長さ0・稼働0分になり、「1分未満」とも描けない。最小の 0.1 分（6秒）にする
+        if end <= start:
+            if end >= 1440:
+                start = round(end - 0.1, 1)
+            else:
+                end = round(start + 0.1, 1)
+        if active > 0 and minutes <= 0:
+            minutes = 0.1
+        result.append([start, end, minutes])
+    return result
+
+
+def whole_seconds(value):
+    """秒を整数にする。0 より大きい値は 0 にせず 1 秒以上にする（画面が「0分」ではなく「1分未満」と出せるように）。"""
+    return max(1, round(value)) if value > 0 else 0
 
 
 def sleep_range(sleep):
@@ -159,18 +176,18 @@ def build_pc(pc, day="?"):
         value = pc["window_unknown_seconds"]
         if not is_number(value) or not 0 <= value <= 86400:
             raise ValueError("ActivityWarch のAFK欠測秒数が不正です")
-    apps = [{"name": app["name"], "seconds": round(app["seconds"])} for app in pc["apps"]]
+    apps = [{"name": app["name"], "seconds": whole_seconds(app["seconds"])} for app in pc["apps"]]
     shown, rest = apps[:MAX_APPS_PER_DAY], apps[MAX_APPS_PER_DAY:]
     longest = round(pc["longest_not_afk_seconds"])
     result = {
         # 状態は丸めた後の最長連続で決める（pc_state と同じ基準。丸め前の long_not_afk だと境界でずれる）
         "state": "caution" if longest >= LONG_NOT_AFK_SECONDS else "ok",
-        "active": round(pc["active_seconds"]),
-        "not_afk": round(pc["not_afk_seconds"]),
-        "afk": round(pc["afk_seconds"]),
+        "active": whole_seconds(pc["active_seconds"]),
+        "not_afk": whole_seconds(pc["not_afk_seconds"]),
+        "afk": whole_seconds(pc["afk_seconds"]),
         "longest_not_afk": longest,
         "segments": pc_segments(pc["spans"]),
-        "hours": [round(value) for value in pc["hours"]],
+        "hours": [whole_seconds(value) for value in pc["hours"]],
         "apps": shown,
         "apps_other": {"count": len(rest), "seconds": sum(app["seconds"] for app in rest)},
     }

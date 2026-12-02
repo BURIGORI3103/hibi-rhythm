@@ -285,8 +285,9 @@ def main(argv=None):
             else:
                 env = load_env()
                 passphrase = env.get("SITE_PASSPHRASE", "")
-                if len(encrypt.normalize(passphrase)) < MIN_PASSPHRASE_LENGTH:
-                    raise CollectError(f".env の SITE_PASSPHRASE を{MIN_PASSPHRASE_LENGTH}文字以上で設定してください")
+                problem = encrypt.passphrase_problem(passphrase, MIN_PASSPHRASE_LENGTH)
+                if problem:
+                    raise CollectError(f".env の SITE_PASSPHRASE が弱すぎます：{problem}")
                 if args.since and args.since >= today:
                     raise CollectError("--since には過去の日付を指定してください")
                 count = (today - args.since).days if args.since else max(args.days, 1)

@@ -23,8 +23,8 @@ import tempfile
 
 from . import encrypt
 from .build import output_lock, start_date
-from .config import (DATA_FILE, DIST_DIR, JST, PUBLISH_FILES, ROOT, SCHEMA_VERSION, SITE_DIR, STATIC_FILES,
-                     TIMEZONE_NAME, load_env)
+from .config import (DATA_FILE, DIST_DIR, JST, MIN_PASSPHRASE_LENGTH, PUBLISH_FILES, ROOT, SCHEMA_VERSION, SITE_DIR,
+                     STATIC_FILES, TIMEZONE_NAME, load_env)
 from .merge import validate_dataset
 
 BRANCH = "gh-pages"
@@ -88,6 +88,10 @@ def publish_entries(folder):
 
 def inspect(folder, passphrase, today, start=None, site=SITE_DIR):
     """許可されたファイルの内容と暗号化形式、復号後の全レコードを検査する。"""
+    # ビルドを通さずに作った dist でも、弱い合言葉の暗号文は公開しない（公開後は手元で総当たりされ得る）
+    problem = encrypt.passphrase_problem(passphrase, MIN_PASSPHRASE_LENGTH)
+    if problem:
+        raise RuntimeError(f".env の合言葉が弱すぎるため公開しません：{problem}")
     entries = publish_entries(folder)
     for name in STATIC_FILES:
         if entries[name].read_bytes() != (site / name).read_bytes():
