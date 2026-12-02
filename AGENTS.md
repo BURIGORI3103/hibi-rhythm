@@ -3,7 +3,7 @@
 ## 1. プロジェクト概要
 
 1. **名称**：日々リズム（フォルダ名：`HibiRhythm`）
-2. **目的**：睡眠（Notion「健康記録」「睡眠セッション」）とPC利用時間（ActivityWatch）を1日単位で統合し、濱田くんが選んだ相手へ共有できる合言葉つきの静的サイトとして GitHub Pages へ公開する。
+2. **目的**：睡眠（Notion「健康記録」「睡眠セッション」）とPC利用時間（ActivityWatch）を1日単位で統合し、利用者が選んだ相手へ共有できる合言葉つきの静的サイトとして GitHub Pages へ公開する。
    - リポジトリは公開されるため、共有相手の属性や健康状態など、個人の事情が分かる記述をリポジトリ内の文書・コメント・コミットメッセージへ書かないこと。
 3. **正本仕様書**：`C:\Project\HibiRhythm\project_context.md`。作業前に必ず読むこと。
 
@@ -18,7 +18,7 @@
 1. `data/`、`dist/`、`dist.tmp/`、`dist-sample/`、`dist-sample.tmp/`、`.env`、`.state/` をコミットしない。`.gitignore` からこれらを外さない。
 2. 実際の記録（日付ごとの睡眠・PC時間・アプリ名・Notionのメモ）を、テスト、フィクスチャ、ドキュメント、コミットメッセージ、チャットへの貼り付けに使わない。テストは合成データだけで書く。
 3. 合言葉（`SITE_PASSPHRASE`）と Notion のシークレット（`NOTION_TOKEN`）を、ソース・ログ・ドキュメント・チャットへ書かない。表示もしない。
-4. `pipeline.deploy`（`--dry-run` なし）と `pipeline.daily` は、公開中のサイトを即座に書き換える外部公開操作である。濱田くんの明示的な指示があるときだけ実行する。確認には `pipeline.deploy --dry-run` を使う。
+4. `pipeline.deploy`（`--dry-run` なし）と `pipeline.daily` は、公開中のサイトを即座に書き換える外部公開操作である。利用者の明示的な指示があるときだけ実行する。確認には `pipeline.deploy --dry-run` を使う。
 5. 暗号形式は `pipeline/encrypt.py` と `site/app.js` の `decrypt` が対になっている。片方だけを変更しない。合言葉の前後から除く文字（`EDGE_CHARS` と `EDGE`）、値が分かっているかの判定（`merge.py` の `sleep_range`・`pc_state` と `app.js` の `sleepRange`・`pcKind`）も同じく対である。
 6. 判定できない値・記録のない値は記録しない（ActivityWatch が起動していなかった時間、記録なし・未同期・未取得の睡眠など）。0や推測で補わない。PCは記録できた時間だけを残し、睡眠とPCの両方が分からない日はレコードを作らない。睡眠時間は Notion の暦日集計をそのまま使い、再計算しない。
 7. PC活動はアプリ名と時間だけを扱う。ウィンドウタイトル・URL・入力内容を取り込む変更をしない。
