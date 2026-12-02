@@ -33,8 +33,8 @@ def response(path, **params):
     raise AssertionError(path)
 
 sys.argv = ["activitywatch_to_json.py", "--date", "2001-01-02"]
-with (patch("activitywatch_to_json.get_json", side_effect=response),
-      patch("activitywatch_to_obsidian.get_json", side_effect=response)):
+# ActivityWatch への読み取りは集計の正本（activitywatch_to_obsidian）の get_json だけが行う
+with patch("activitywatch_to_obsidian.get_json", side_effect=response):
     exporter.main()
 """
 
