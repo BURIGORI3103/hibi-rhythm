@@ -124,22 +124,51 @@ def pc_recorded(pc):
     return any(pc.get(key, 0) > 0 for key in ("active", "not_afk", "afk"))
 
 
+EXPORT_NUMBERS = ("active_seconds", "not_afk_seconds", "afk_seconds", "unknown_seconds", "longest_not_afk_seconds")
+
+
+def check_export(pc, day="?"):
+    """ActivityWarch の1日分の出力が、build_pc で使う項目と型をそろえているかを確かめる。
+
+    欠けた項目や型違いを KeyError・TypeError のまま通すと、ビルドが原因の分からない形で止まるため、
+    ここで ValueError（ビルドが「中断」として扱う）にする。
+    """
+    require(isinstance(pc, dict), day, "ActivityWarch の出力が辞書ではありません")
+    for key in EXPORT_NUMBERS:
+        require(is_number(pc.get(key)) and pc[key] >= 0, day, f"ActivityWarch の {key} が不正です（{pc.get(key)!r}）")
+    require(type(pc.get("long_not_afk")) is bool, day, "ActivityWarch の long_not_afk が真偽値ではありません")
+    apps = pc.get("apps")
+    require(isinstance(apps, list) and all(
+        isinstance(app, dict) and isinstance(app.get("name"), str) and is_number(app.get("seconds")) and app["seconds"] >= 0
+        for app in apps), day, "ActivityWarch のアプリ一覧が不正です")
+    hours = pc.get("hours")
+    require(isinstance(hours, list) and len(hours) == 24 and all(is_number(value) for value in hours),
+            day, "ActivityWarch の時間帯別の値が不正です")
+    spans = pc.get("spans")
+    require(isinstance(spans, list) and all(
+        isinstance(span, list) and len(span) == 2 and all(is_number(value) for value in span) for span in spans),
+        day, "ActivityWarch の区間が不正です")
+
+
 def build_pc(pc, day="?"):
     """PCの項目を作る。ActivityWatch が何も記録できなかった日は None（記録しない）。"""
     if pc is None:
         return None
+    check_export(pc, day)
     if "window_unknown_seconds" in pc:   # 受け取る値の検証だけ行い、記録はしない
         value = pc["window_unknown_seconds"]
         if not is_number(value) or not 0 <= value <= 86400:
             raise ValueError("ActivityWarch のAFK欠測秒数が不正です")
     apps = [{"name": app["name"], "seconds": round(app["seconds"])} for app in pc["apps"]]
     shown, rest = apps[:MAX_APPS_PER_DAY], apps[MAX_APPS_PER_DAY:]
+    longest = round(pc["longest_not_afk_seconds"])
     result = {
-        "state": "caution" if pc["long_not_afk"] else "ok",
+        # 状態は丸めた後の最長連続で決める（pc_state と同じ基準。丸め前の long_not_afk だと境界でずれる）
+        "state": "caution" if longest >= LONG_NOT_AFK_SECONDS else "ok",
         "active": round(pc["active_seconds"]),
         "not_afk": round(pc["not_afk_seconds"]),
         "afk": round(pc["afk_seconds"]),
-        "longest_not_afk": round(pc["longest_not_afk_seconds"]),
+        "longest_not_afk": longest,
         "segments": pc_segments(pc["spans"]),
         "hours": [round(value) for value in pc["hours"]],
         "apps": shown,

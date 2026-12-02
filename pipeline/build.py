@@ -53,7 +53,7 @@ def within(records, start):
     return [record for record in records if start is None or record["date"] >= start.isoformat()]
 
 
-def load_saved(folder=DAYS_DIR, empty_days=None):
+def load_saved(folder=DAYS_DIR, empty_days=None, start=None):
     """data/days/ の保存済みレコードを読む。ファイル名と中の日付が食い違うものは受け付けない。
 
     睡眠・PCの項目を1つも持たない形式は、旧版の欠測とも区別できないため原本を残して止める。
@@ -61,6 +61,8 @@ def load_saved(folder=DAYS_DIR, empty_days=None):
     """
     records = []
     for path in sorted(folder.glob("*.json")):
+        if start is not None and path.stem < start.isoformat():
+            continue   # 公開しない期間のファイルは読まない（壊れていてもビルドを止めない）
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
@@ -84,7 +86,7 @@ def collect_records(days, env, today=None):
     staging = DAYS_DIR.with_name(DAYS_DIR.name + ".tmp")
     restore_previous(staging, DAYS_DIR)
     empty_saved_days = set()
-    saved = within(load_saved(DAYS_DIR, empty_saved_days), start)
+    saved = within(load_saved(DAYS_DIR, empty_saved_days, start), start)
     for day in sorted(empty_saved_days):   # 消す対象になる空の日も、終わった日でなければ原本を残して止める
         if day >= today.isoformat():
             raise ValueError(f"保存済みレコード {day}.json はまだ終わっていない日です（原本を残して中止しました）")

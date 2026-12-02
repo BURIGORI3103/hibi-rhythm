@@ -839,10 +839,6 @@ class SampleTests(unittest.TestCase):
         self.assertTrue(any("sleep" not in record for record in first))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ReviewRegressionTests(unittest.TestCase):
     """2026-11-22 のレビュー指摘の再発防止（合成データのみ）。"""
 
@@ -976,3 +972,7 @@ class ReviewRegressionTests(unittest.TestCase):
             envelope = json.loads((Path(folder) / "out" / build.DATA_FILE).read_text(encoding="utf-8"))
         dataset = json.loads(encrypt.decrypt(envelope, sample.PASSPHRASE))
         self.assertEqual(dataset["end"], "2026-11-19")   # 記録の最終日（11/10）ではなく、ビルド対象の最終日
+
+
+if __name__ == "__main__":
+    unittest.main()

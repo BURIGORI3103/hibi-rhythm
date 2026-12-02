@@ -1,8 +1,11 @@
 """睡眠データの収集。Notion API から「健康記録」と「睡眠セッション」を読み取るだけで、書き込まない。"""
 
 from datetime import datetime, time, timedelta
+from http.client import HTTPException
 import json
+import re
 import sys
+import time as clock
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -12,6 +15,45 @@ from .merge import parse_time
 
 API = "https://api.notion.com/v1/"
 NOTION_VERSION = "2026-03-11"
+# 利用制限（429）とサーバー側の一時的な失敗（5xx）は、待ってから取り直す
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 4
+MAX_WAIT_SECONDS = 60
+DATA_SOURCE_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")   # URL のパスを壊す文字（/ ? # など）を拒否する
+
+
+def retry_wait(error, attempt):
+    """再試行までの秒数。Retry-After があればそれに従い、なければ 2, 4, 8 秒と延ばす。"""
+    header = error.headers.get("Retry-After") if error.headers else None
+    try:
+        seconds = float(header)
+    except (TypeError, ValueError):
+        seconds = 2 ** attempt
+    return min(max(seconds, 0), MAX_WAIT_SECONDS)
+
+
+def fetch_page(request):
+    """1ページ分を読み取る。一時的な失敗は MAX_ATTEMPTS 回まで取り直す。"""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            with urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except HTTPError as error:
+            if error.code in RETRY_STATUSES and attempt < MAX_ATTEMPTS:
+                clock.sleep(retry_wait(error, attempt))
+                continue
+            hints = {401: "トークンが無効です（.env の NOTION_TOKEN を確認）",
+                     403: "インテグレーションに読み取り権限がありません",
+                     404: "データソースが見つかりません（「健康記録」ページをインテグレーションへ共有したか確認）",
+                     429: "Notion の利用制限に達しました。時間をおいて再実行してください"}
+            raise CollectError(f"Notion の読み取りに失敗：{hints.get(error.code, f'HTTP {error.code}')}") from None
+        except URLError as error:
+            raise CollectError(f"Notion に接続できません：{error.reason}") from None
+        except ValueError:
+            raise CollectError("Notion の読み取り結果を JSON として読めません") from None
+        except (TimeoutError, OSError, HTTPException) as error:
+            # 読み取り中の時間切れ・SSL の失敗・応答の途切れ。ファイルの書き込み失敗と取り違えないよう、ここで包む
+            raise CollectError(f"Notion からの読み取りが途中で失敗しました：{type(error).__name__}") from None
 
 
 def query_all(data_source_id, token):
@@ -27,19 +69,7 @@ def query_all(data_source_id, token):
                           headers={"Authorization": f"Bearer {token}",
                                    "Notion-Version": NOTION_VERSION,
                                    "Content-Type": "application/json"})
-        try:
-            with urlopen(request, timeout=30) as response:
-                payload = json.load(response)
-        except HTTPError as error:
-            hints = {401: "トークンが無効です（.env の NOTION_TOKEN を確認）",
-                     403: "インテグレーションに読み取り権限がありません",
-                     404: "データソースが見つかりません（「健康記録」ページをインテグレーションへ共有したか確認）",
-                     429: "Notion の利用制限に達しました。時間をおいて再実行してください"}
-            raise CollectError(f"Notion の読み取りに失敗：{hints.get(error.code, f'HTTP {error.code}')}") from None
-        except URLError as error:
-            raise CollectError(f"Notion に接続できません：{error.reason}") from None
-        except ValueError:
-            raise CollectError("Notion の読み取り結果を JSON として読めません") from None
+        payload = fetch_page(request)
         if (not isinstance(payload, dict) or type(payload.get("has_more")) is not bool
                 or not isinstance(payload.get("results"), list)
                 or any(not isinstance(page, dict) for page in payload["results"])):
@@ -138,7 +168,9 @@ def parse_sessions(pages, days=None):
     （区間はタイムライン描画専用で、睡眠時間の数値には使わない）。戻り値は (並び, 除外した件数)。
     """
     period = None
-    if days:
+    if days is not None:
+        if not days:   # 対象の日がなければ、全期間ではなく何も返さない
+            return [], 0
         begin = datetime.combine(min(days), time.min, JST)
         period = (begin, datetime.combine(max(days), time.min, JST) + timedelta(days=1))
     result, unreadable = [], 0
@@ -168,6 +200,8 @@ def collect(token, health_id, session_id, days=None):
     """(日別の辞書, セッションの並び) を返す。days を渡すと、その期間の行だけを解釈する。"""
     if not token or not health_id or not session_id:
         raise CollectError(".env に NOTION_TOKEN と2つのデータソースIDを設定してください（README参照）")
+    if not DATA_SOURCE_ID.match(health_id) or not DATA_SOURCE_ID.match(session_id):
+        raise CollectError(".env のデータソースIDの形式が違います（英数字とハイフンだけ。README参照）")
     daily = parse_daily(query_all(health_id, token), days)
     sessions, unreadable = parse_sessions(query_all(session_id, token), days)
     if unreadable:
