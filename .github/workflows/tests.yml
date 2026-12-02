@@ -1,6 +1,9 @@
 name: 合成データの回帰テスト
 
 on:
+  # main へ直接コミットする運用のため、push でも動かす
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 

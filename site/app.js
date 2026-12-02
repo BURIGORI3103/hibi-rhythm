@@ -37,14 +37,19 @@
   }
   function durNode(min) {
     const frag = document.createDocumentFragment();
+    if (underMinute(min)) {
+      frag.append('1', el('small', null, '分未満'));
+      return frag;
+    }
     const m = whole(min);
     if (m >= 60) frag.append(String(Math.floor(m / 60)), el('small', null, '時間'));
     frag.append(String(m % 60), el('small', null, '分'));
     return frag;
   }
+  // 日付は日本時間の暦日を表す文字列。見る端末の時差や夏時間に左右されないよう、計算は UTC の暦で行う
   function parseDate(text) {
     const [y, m, d] = text.split('-').map(Number);
-    return { y, m, d, dow: DOW[new Date(y, m - 1, d).getDay()] };
+    return { y, m, d, dow: DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] };
   }
   function longDate(text) {
     const p = parseDate(text);
@@ -52,8 +57,8 @@
   }
   function addDays(text, count) {
     const p = parseDate(text);
-    const t = new Date(p.y, p.m - 1, p.d + count);
-    return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+    const t = new Date(Date.UTC(p.y, p.m - 1, p.d + count));
+    return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
   }
 
   /* ---------- 値の取り出し ----------
@@ -66,10 +71,15 @@
     if (!sleep || (sleep.state !== 'confirmed' && sleep.state !== 'partial')) return null;
     return isNum(sleep.lower) && isNum(sleep.upper) ? [sleep.lower, sleep.upper] : null;
   }
+  // 下限と上限が表記の上で同じなら1つだけ書く（1分未満の差で「7時間0分〜7時間0分」としない）
+  function spanText(low, high, format) {
+    const a = underMinute(low) ? '1分未満' : format(low);
+    const b = underMinute(high) ? '1分未満' : format(high);
+    return a === b ? b : `${a}〜${b}`;
+  }
   function sleepText(sleep, format) {
     const range = sleepRange(sleep);
-    if (!range) return BLANK;
-    return range[0] === range[1] ? format(range[1]) : `${format(range[0])}〜${format(range[1])}`;
+    return range ? spanText(range[0], range[1], format) : BLANK;
   }
   // PC：ActivityWatch が記録できた時間だけを持つ。ok は確定、caution は参考値（過大の可能性）。
   const pcKind = (pc) => (pc && isNum(pc.active) && ['ok', 'caution'].includes(pc.state) ? pc.state : null);
@@ -98,7 +108,7 @@
     if (rec) {
       for (const [a, b, kind] of segmentsOf(rec.sleep)) {
         const name = kind === 'u' ? '睡眠（実睡眠は不明）' : '睡眠';
-        sleep.append(block(a, b, kind === 'u' ? 'is-soft' : 'is-sleep', `${name}\n${clock(a)}〜${clock(b)}（${hm(b - a)}）`));
+        sleep.append(block(a, b, kind === 'u' ? 'is-soft' : 'is-sleep', `${name}\n${clock(a)}〜${clock(b)}（${hmShort(b - a)}）`));
       }
       // 区間は1分以下の隙間を結合して描いている。時間は区間の長さではなく、実際の稼働分（3番目の値）を出す。
       for (const [a, b, active] of segmentsOf(rec.pc)) {
@@ -166,7 +176,7 @@
     for (const [a, b, kind] of segmentsOf(rec.sleep)) {
       const name = kind === 'u' ? '睡眠（実睡眠は不明）' : '睡眠';
       root.append(arc(86, a, b, kind === 'u' ? 'arc arc-soft' : 'arc arc-sleep', `${name}
-${clock(a)}〜${clock(b)}（${hm(b - a)}）`));
+${clock(a)}〜${clock(b)}（${hmShort(b - a)}）`));
       spoken.push(`${name} ${clock(a)}から${clock(b)}`);
     }
     const pcSegments = segmentsOf(rec.pc);
@@ -201,7 +211,7 @@ ${clock(a)}〜${clock(b)}${amount}`));
       sleepValue.textContent = BLANK;   // 記録しなかった項目は「—」だけ。理由や「記録なし」は書かない
       sleepNote.replaceChildren();
     } else {
-      if (range[0] === range[1]) sleepValue.append(durNode(range[1]));
+      if (!spanText(range[0], range[1], hm).includes('〜')) sleepValue.append(durNode(range[1]));
       else {
         // 幅のある値は「下限〜」と「上限」の間でだけ折り返す（時間と分の間では切らない）
         const low = el('span', 'dur');
@@ -223,8 +233,7 @@ ${clock(a)}〜${clock(b)}${amount}`));
       pcValue.textContent = BLANK;
       pcNote.replaceChildren();
     } else {
-      if (underMinute(minutes)) pcValue.append('1', el('small', null, '分未満'));
-      else pcValue.append(durNode(minutes));
+      pcValue.append(durNode(minutes));
       pcNote.replaceChildren(el('span', null, '操作中と判定された時間'));
       if (rec.pc.state === 'caution') pcNote.append(badge('参考値', true));
     }
@@ -252,7 +261,7 @@ ${clock(a)}〜${clock(b)}${amount}`));
     const sleep = rec.sleep || {};
     const facts = el('dl', 'facts');
     if (sleep.bed && sleep.wake) fact(facts, '就寝 → 起床', `${sleep.bed} → ${sleep.wake}`);
-    if (sleep.night != null) fact(facts, '眠っていた時間', hm(sleep.night));
+    if (sleep.night != null) fact(facts, '眠っていた時間', hmShort(sleep.night));
     if (rec.steps != null) fact(facts, '歩数', `${rec.steps.toLocaleString('ja-JP')}歩`);
     if (facts.children.length) sleepBox.append(facts);
     else sleepBox.append(el('p', 'empty', sleepRange(rec.sleep) ? '内訳の記録がありません' : BLANK));
@@ -264,14 +273,14 @@ ${clock(a)}〜${clock(b)}${amount}`));
       for (const [name, cls, value] of stages) {
         const part = el('span', cls);
         part.style.flex = `${value} 1 0`;
-        part.dataset.tip = `${name}\n${hm(value)}`;
+        part.dataset.tip = `${name}\n${hmShort(value)}`;
         bar.append(part);
         const item = el('li');
-        item.append(el('span', `key ${cls}`), `${name} ${hm(value)}`);
+        item.append(el('span', `key ${cls}`), `${name} ${hmShort(value)}`);
         legend.append(item);
       }
       bar.setAttribute('role', 'img');
-      bar.setAttribute('aria-label', stages.map((stage) => `${stage[0]} ${hm(stage[2])}`).join('、'));
+      bar.setAttribute('aria-label', stages.map((stage) => `${stage[0]} ${hmShort(stage[2])}`).join('、'));
       sleepBox.append(bar, legend);
     }
 
@@ -354,7 +363,9 @@ ${clock(a)}〜${clock(b)}${amount}`));
       totals.append(sleepLine, pcLine);
       if (rec) {
         row.dataset.date = date;
-        row.setAttribute('aria-label', `${longDate(date)} 睡眠 ${sleepText(rec.sleep, hm)}、PC ${pcText(rec.pc, hm)}`);
+        // 画面の「※」（参考値）も読み上げに含める
+        const mark = pcMark(rec.pc);
+        row.setAttribute('aria-label', `${longDate(date)} 睡眠 ${sleepText(rec.sleep, hm)}、PC ${pcText(rec.pc, hm)}${mark ? `（${mark}）` : ''}`);
         if (date === selected) {
           row.classList.add('is-selected');
           row.setAttribute('aria-current', 'date');
@@ -432,7 +443,7 @@ ${clock(a)}〜${clock(b)}${amount}`));
       const low = average(knownSleep.map((range) => range[0]));
       const high = average(knownSleep.map((range) => range[1]));
       sleepMean = [low, high];
-      sleepAvg =`平均 ${whole(low) === whole(high) ? hm(high) : `${hm(low)}〜${hm(high)}`}（記録のある${knownSleep.length}日）`;
+      sleepAvg = `平均 ${spanText(low, high, hm)}（記録のある${knownSleep.length}日）`;
     }
     const sleepBars = sleeps.map((range) => {
       if (!range) return null;
@@ -531,30 +542,72 @@ ${clock(a)}〜${clock(b)}${amount}`));
     });
   }
 
-  /* ---------- 復号 ---------- */
-  function bytes(base64) {
+  /* ---------- 復号 ----------
+     失敗の理由を3つに分け、利用者に「合言葉が違う」と出すのは AES-GCM の認証に失敗したときだけにする。
+     ・DataError：データの形式が想定と違う（封筒の項目・値・長さ、復号後の中身）
+     ・WrongPassphrase：合言葉が違う（データが壊れている場合も区別できない）
+     ・それ以外：表示の処理の不具合など */
+  class DataError extends Error {}
+  class WrongPassphrase extends Error {}
+  // 封筒の決まった値。pipeline/encrypt.py の check_envelope と同じ（合成データかどうかは問わない）。
+  // 回数も固定値と照らすので、書き換えられたデータで極端な回数の計算をさせられることはない。
+  const ENVELOPE = { v: 1, kdf: 'PBKDF2-SHA256', iterations: 600000, cipher: 'AES-256-GCM', compression: 'gzip', aad: 'hibi-rhythm-v1' };
+  const SCHEMA = 2;   // pipeline/config.py の SCHEMA_VERSION と同じ
+  const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+  function bytes(base64, name) {
+    if (typeof base64 !== 'string' || !BASE64.test(base64)) throw new DataError(`${name} を読めません`);
     return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  }
+  function checkEnvelope(envelope) {
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) throw new DataError('暗号化データではありません');
+    const keys = Object.keys(envelope).sort().join();
+    if (keys !== [...Object.keys(ENVELOPE), 'salt', 'iv', 'data', 'sample'].sort().join()) throw new DataError('項目が想定と違います');
+    for (const [key, value] of Object.entries(ENVELOPE)) {
+      if (envelope[key] !== value) throw new DataError(`${key} が想定と違います`);
+    }
+    if (typeof envelope.sample !== 'boolean') throw new DataError('sample が想定と違います');
+    const sealed = { salt: bytes(envelope.salt, 'salt'), iv: bytes(envelope.iv, 'iv'), data: bytes(envelope.data, 'data') };
+    if (sealed.salt.length !== 16 || sealed.iv.length !== 12 || sealed.data.length <= 16) throw new DataError('長さが想定と違います');
+    return sealed;
+  }
+  // 復号した中身が、この画面の読める形（スキーマ2、日付つきのレコードの配列）であることを確かめる
+  function checkDataset(dataset) {
+    const isDate = (text) => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+    if (!dataset || typeof dataset !== 'object' || dataset.schema !== SCHEMA || !Array.isArray(dataset.days)
+        || !dataset.days.every((rec) => rec && typeof rec === 'object' && isDate(rec.date))) {
+      throw new DataError('記録の形式が想定と違います');
+    }
+    return dataset;
   }
   // 合言葉の前後から取り除く文字。trim() は Python の strip() と対象が少し違うため使わず、
   // pipeline/encrypt.py の EDGE_CHARS と同じ文字を明示する。
   const EDGE = '\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
   const EDGES = new RegExp(`^[${EDGE}]+|[${EDGE}]+$`, 'g');
   const normalize = (passphrase) => passphrase.normalize('NFKC').replace(EDGES, '');
-  async function decrypt(envelope, passphrase) {
+  // sealed は checkEnvelope が確かめた値。形式は ENVELOPE の固定値だけを使う
+  async function decrypt(sealed, passphrase) {
     const encoder = new TextEncoder();
     const material = await crypto.subtle.importKey('raw', encoder.encode(normalize(passphrase)), 'PBKDF2', false, ['deriveKey']);
     const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: bytes(envelope.salt), iterations: envelope.iterations, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt: sealed.salt, iterations: ENVELOPE.iterations, hash: 'SHA-256' },
       material, { name: 'AES-GCM', length: 256 }, false, ['decrypt'],
     );
-    let plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: bytes(envelope.iv), additionalData: encoder.encode(envelope.aad) }, key, bytes(envelope.data),
-    );
-    if (envelope.compression === 'gzip') {
-      const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
-      plain = await new Response(stream).arrayBuffer();
+    let plain;
+    try {
+      plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: sealed.iv, additionalData: encoder.encode(ENVELOPE.aad) }, key, sealed.data,
+      );
+    } catch (error) {
+      throw new WrongPassphrase('合言葉が違います');
     }
-    return JSON.parse(new TextDecoder().decode(plain));
+    let dataset;
+    try {
+      const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+      dataset = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await new Response(stream).arrayBuffer()));
+    } catch (error) {
+      throw new DataError('復号したデータを読めません');
+    }
+    return checkDataset(dataset);
   }
   // 合言葉を保存するのは「この端末に記憶する」を選んだときだけ（localStorage）。
   // 選ばなかった場合はどこにも保存しない。復号した記録はこのページのメモリにあるので表示は続けられ、
@@ -605,28 +658,66 @@ ${clock(a)}〜${clock(b)}${amount}`));
     renderTable();
   }
 
+  // 合言葉の誤り以外の失敗。合言葉は正しいかもしれないので、記憶した合言葉は消さない
+  function failed(error) {
+    console.error(error);
+    if (error instanceof DataError) {
+      fatal('データの形式が想定と違うため表示できません。時間をおいて再読み込みしても直らない場合は、共有した人に知らせてください。');
+    } else {
+      fatal('表示の途中で問題が起きました。再読み込みしても直らない場合は、共有した人に知らせてください。');
+    }
+  }
+  function show(dataset) {
+    try {
+      open(dataset);
+    } catch (error) {
+      failed(error);
+    }
+  }
+
   async function boot() {
     if (!window.crypto || !crypto.subtle || typeof DecompressionStream === 'undefined') {
       fatal('このブラウザでは表示できません。ブラウザを最新版に更新してから開き直してください。');
       return;
     }
-    let envelope;
+    let text;
     try {
       const response = await fetch('data.enc.json', { cache: 'no-store' });
       if (!response.ok) throw new Error(String(response.status));
-      envelope = await response.json();
+      text = await response.text();
     } catch (error) {
       fatal('データを読み込めませんでした。時間をおいて再読み込みしてください。');
+      return;
+    }
+    let sealed;
+    try {
+      let envelope;
+      try {
+        envelope = JSON.parse(text);
+      } catch (error) {
+        throw new DataError('暗号化データを読めません');
+      }
+      sealed = checkEnvelope(envelope);   // 合言葉を聞く前に、形式の誤りを見つける
+    } catch (error) {
+      failed(error);
       return;
     }
     store.dropLegacy();
     const saved = store.get();
     if (saved) {
+      let dataset = null;
       try {
-        open(await decrypt(envelope, saved));
-        return;
+        dataset = await decrypt(sealed, saved);
       } catch (error) {
-        store.clear();
+        if (!(error instanceof WrongPassphrase)) {
+          failed(error);
+          return;
+        }
+        store.clear();   // 合言葉が変わった。入力し直してもらう
+      }
+      if (dataset) {
+        show(dataset);
+        return;
       }
     }
     $('gate').hidden = false;
@@ -642,19 +733,25 @@ ${clock(a)}〜${clock(b)}${amount}`));
       button.disabled = true;
       button.textContent = '確認中…';
       message.hidden = true;
+      let dataset;
       try {
-        const dataset = await decrypt(envelope, passphrase);
-        store.set(passphrase, $('remember').checked);
-        $('pass').value = '';
-        open(dataset);
+        dataset = await decrypt(sealed, passphrase);
       } catch (error) {
-        message.textContent = '合言葉が違うようです。もう一度確認してください。';
-        message.hidden = false;
-        $('pass').select();
+        if (error instanceof WrongPassphrase) {
+          message.textContent = '合言葉が違うようです。もう一度確認してください。';
+          message.hidden = false;
+          $('pass').select();
+        } else {
+          failed(error);
+        }
+        return;
       } finally {
         button.disabled = false;
         button.textContent = '開く';
       }
+      store.set(passphrase, $('remember').checked);
+      $('pass').value = '';
+      show(dataset);
     });
   }
 

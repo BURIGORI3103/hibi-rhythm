@@ -44,8 +44,10 @@ class DeployCommitTests(unittest.TestCase):
         self.use_bare_remote = False
         self.before_push = None
         stack.enter_context(patch.object(deploy, "git", side_effect=self.git))
-        stack.enter_context(patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.autocrlf",
-                                                      "GIT_CONFIG_VALUE_0": "true"}))
+        autocrlf = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.autocrlf", "GIT_CONFIG_VALUE_0": "true"}
+        stack.enter_context(patch.dict(os.environ, autocrlf))
+        # deploy.git は読み込み時に作った GIT_ENV を使うため、そちらにも同じ設定を入れる
+        stack.enter_context(patch.object(deploy, "GIT_ENV", {**deploy.GIT_ENV, **autocrlf}))
 
     def git(self, *args, cwd, **kwargs):
         if args[0] == "remote":
@@ -79,6 +81,15 @@ class DeployCommitTests(unittest.TestCase):
             self.assertEqual(deploy.main(["--dry-run"]), 0)
         self.assertFalse(self.pushed)
         self.assertNotIn("synthetic:placeholder", output.getvalue())
+        self.assertEqual(self.committed, {name: (self.dist / name).read_bytes() for name in PUBLISH_FILES})
+
+    def test_commit_signing_setting_does_not_stop_publishing(self):
+        # 署名の設定があり、署名用のプログラムが見つからない環境でも、公開用のコミットは作れる
+        signing = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_1": "commit.gpgsign", "GIT_CONFIG_VALUE_1": "true",
+                   "GIT_CONFIG_KEY_2": "gpg.program", "GIT_CONFIG_VALUE_2": "synthetic-missing-signer"}
+        with (patch.object(deploy, "GIT_ENV", {**deploy.GIT_ENV, **signing}), patch.dict(os.environ, signing),
+              redirect_stdout(StringIO()), redirect_stderr(StringIO())):
+            self.assertEqual(deploy.main(["--dry-run"]), 0)
         self.assertEqual(self.committed, {name: (self.dist / name).read_bytes() for name in PUBLISH_FILES})
 
     def test_output_lock_is_held_until_mocked_push_finishes(self):

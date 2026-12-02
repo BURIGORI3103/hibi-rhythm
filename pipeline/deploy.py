@@ -11,7 +11,7 @@ dist/ が書き換わっても、検査していない内容が送信される�
 """
 
 import argparse
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -28,6 +28,29 @@ from .config import (DATA_FILE, DIST_DIR, JST, PUBLISH_FILES, ROOT, SCHEMA_VERSI
 from .merge import validate_dataset
 
 BRANCH = "gh-pages"
+# 暗号化データの中身の項目（pipeline/build.py の write_dist が作るもの）。ほかの項目があれば公開しない
+DATASET_KEYS = {"schema", "timezone", "sample", "generated_at", "end", "days"}
+
+
+def is_iso_date(value):
+    if not isinstance(value, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def is_jst_stamp(value):
+    """作成日時が、日本時間の時差つきの日時であること。"""
+    if not isinstance(value, str):
+        return False
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return stamp.utcoffset() == timedelta(hours=9)
 
 
 GIT_TIMEOUT_SECONDS = 300
@@ -80,10 +103,12 @@ def inspect(folder, passphrase, today, start=None, site=SITE_DIR):
         dataset = json.loads(encrypt.decrypt(envelope, passphrase))
     except ValueError:
         raise RuntimeError(f"{DATA_FILE} を .env の合言葉で復号できません。ビルドし直してください") from None
-    if (not isinstance(dataset, dict) or dataset.get("sample") is not False
-            or dataset.get("schema") != SCHEMA_VERSION or dataset.get("timezone") != TIMEZONE_NAME
-            or not isinstance(dataset.get("days"), list)):
+    if (not isinstance(dataset, dict) or set(dataset) != DATASET_KEYS or dataset["sample"] is not False
+            or dataset["schema"] != SCHEMA_VERSION or dataset["timezone"] != TIMEZONE_NAME
+            or not isinstance(dataset["days"], list)):
         raise RuntimeError(f"{DATA_FILE} の中身が公開用の形式ではありません（合成データの可能性があります）")
+    if not is_iso_date(dataset["end"]) or not is_jst_stamp(dataset["generated_at"]):
+        raise RuntimeError(f"{DATA_FILE} の終点の日付か作成日時が読めません")
     try:
         validate_dataset(dataset["days"], today, start)
     except ValueError as error:
@@ -138,7 +163,9 @@ def main(argv=None):
                 object_id = git("hash-object", "-w", "--no-filters", "--", file, cwd=work)
                 git("update-index", "--add", "--cacheinfo", f"100644,{object_id},{file}", cwd=work)
             message = f"公開データを更新 {datetime.now(JST).isoformat(timespec='minutes')}"
-            git("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m", message, cwd=work)
+            # 署名の設定（commit.gpgsign）がある環境でも、日次の自動公開が鍵の入力待ちや失敗で止まらないようにする
+            git("-c", f"user.name={name}", "-c", f"user.email={email}", "-c", "commit.gpgsign=false",
+                "commit", "--quiet", "-m", message, cwd=work)
             files = git("ls-tree", "-r", "--name-only", "HEAD", cwd=work).splitlines()
             if set(files) != PUBLISH_FILES or len(files) != len(PUBLISH_FILES):
                 raise RuntimeError("コミットされるファイルが、公開してよいファイルの一覧と一致しません")

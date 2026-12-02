@@ -75,7 +75,7 @@ Notion API（健康記録・睡眠セッション） ─────────
 
 `pipeline.deploy` は `dist/` を作業用フォルダへ写し、その写しを検査してから、同じ写しを送信します。次のどれかに当てはまると送信しません（`--dry-run` でも同じ検査をします）。
 
-- ファイルが `index.html`、`app.js`、`style.css`、`robots.txt`、`.nojekyll`、`data.enc.json` の6つと一致しない（余分なファイルやフォルダがある、足りない）
+- ファイルが `index.html`、`app.js`、`style.css`、`icon.svg`、`robots.txt`、`.nojekyll`、`data.enc.json` の7つと一致しない（余分なファイルやフォルダがある、足りない）
 - 画面のファイルが `site/` と違う（`site/` を直したあとビルドしていない）
 - `data.enc.json` が所定の暗号形式でない（暗号化されていないJSONを含む）、または合成データである
 - `.env` の合言葉で復号できない、または中の記録が検証を通らない（未来の日付、重複、範囲外の値など）

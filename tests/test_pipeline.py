@@ -720,7 +720,7 @@ class DeployInspectionTests(unittest.TestCase):
     PASSPHRASE = "test-passphrase-for-inspection"
     TODAY = date(2026, 11, 11)
 
-    def make(self, folder, is_sample=False, passphrase=None, records=None):
+    def make(self, folder, is_sample=False, passphrase=None, records=None, change=None):
         from pathlib import Path
         from pipeline.config import SCHEMA_VERSION, SITE_DIR, STATIC_FILES, TIMEZONE_NAME
         folder = Path(folder)
@@ -728,8 +728,13 @@ class DeployInspectionTests(unittest.TestCase):
             (folder / name).write_bytes((SITE_DIR / name).read_bytes())
         (folder / ".nojekyll").write_bytes(b"")
         dataset = {"schema": SCHEMA_VERSION, "timezone": TIMEZONE_NAME, "sample": is_sample,
-                   "generated_at": "2026-11-11T08:00:00+09:00",
+                   "generated_at": "2026-11-11T08:00:00+09:00", "end": "2026-11-10",
                    "days": [build_record(DAY, pc(), None, [])] if records is None else records}
+        for key, value in (change or {}).items():
+            if value is None:
+                dataset.pop(key)
+            else:
+                dataset[key] = value
         envelope = encrypt.encrypt(json.dumps(dataset).encode("utf-8"), passphrase or self.PASSPHRASE)
         envelope["sample"] = is_sample
         (folder / "data.enc.json").write_text(json.dumps(envelope), encoding="utf-8")
@@ -796,6 +801,15 @@ class DeployInspectionTests(unittest.TestCase):
                 (target / "data.enc.json").write_text(json.dumps(envelope), encoding="utf-8")
                 self.rejected(target)
 
+    def test_unexpected_or_malformed_top_level_items_are_rejected(self):
+        import tempfile
+        for change in ({"extra": 1}, {"end": None}, {"generated_at": None}, {"end": "2026-02-30"},
+                       {"end": 20261110}, {"generated_at": "2026-11-11T08:00:00"},
+                       {"generated_at": "2026-11-11T08:00:00+00:00"}):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as folder:
+                target, _ = self.make(folder, change=change)
+                self.rejected(target)
+
     def test_other_passphrase_modified_page_and_invalid_records_are_rejected(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
@@ -826,6 +840,21 @@ class PassphraseNormalizationTests(unittest.TestCase):
         pattern = re.compile(f"[{edge.encode('ascii').decode('unicode_escape')}]")
         browser = {chr(code) for code in range(0x110000) if pattern.fullmatch(chr(code))}
         self.assertEqual(browser, set(encrypt.EDGE_CHARS))
+
+    def test_browser_checks_the_same_envelope_and_schema(self):
+        # 画面が封筒を確かめる固定値（ENVELOPE）とスキーマが、Python 側と同じであること
+        import re
+        from pipeline.config import SCHEMA_VERSION, SITE_DIR
+        source = (SITE_DIR / "app.js").read_text(encoding="utf-8")
+        body = re.search(r"const ENVELOPE = \{([^}]*)\};", source).group(1)
+        browser = {}
+        for key, value in re.findall(r"(\w+): ('[^']*'|\d+)", body):
+            browser[key] = value.strip("'") if value.startswith("'") else int(value)
+        envelope = encrypt.encrypt(b"{}", "synthetic passphrase", iterations=1)
+        envelope.update(iterations=encrypt.ITERATIONS)
+        expected = {key: value for key, value in envelope.items() if key not in ("salt", "iv", "data")}
+        self.assertEqual(browser, expected)
+        self.assertEqual(int(re.search(r"const SCHEMA = (\d+);", source).group(1)), SCHEMA_VERSION)
 
 
 class SampleTests(unittest.TestCase):

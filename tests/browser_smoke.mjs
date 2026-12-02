@@ -130,7 +130,26 @@ try {
   await cdp('Emulation.clearDeviceMetricsOverride');
   assert.equal(await evaluate('document.querySelector("#pc-value").textContent'), '2時間0分');
   assert.equal(await evaluate('!!document.querySelector("#day-dial svg")'), true);
-  console.log('Edge実行確認: モバイル390px、デスクトップ、誤った合言葉、WebCrypto復号、記録しない項目の表示、noindex、未記憶を検証');
+
+  // 形式の違う封筒は、合言葉を聞く前に「形式が想定と違う」と出す（「合言葉が違う」とは出さない）
+  await cdp('Page.navigate', { url: origin + 'broken/' });
+  await until('!!document.querySelector("#fatal:not([hidden])")');
+  const broken = await evaluate('({text:document.querySelector("#fatal-text").textContent,' +
+    ' gate:document.querySelector("#gate").hidden})');
+  assert.match(broken.text, /形式が想定と違う/);
+  assert.equal(broken.gate, true);
+
+  // 合言葉は合っているが中身の形式が違うデータも、「合言葉が違う」ではなく形式の誤りとして出す
+  await cdp('Page.navigate', { url: origin + 'badset/' });
+  await until('!!document.querySelector("#gate:not([hidden])")');
+  await unlock(passphrase);
+  await until('!!document.querySelector("#fatal:not([hidden])")');
+  const badset = await evaluate('({text:document.querySelector("#fatal-text").textContent,' +
+    ' wrong:!document.querySelector("#gate-error").hidden, local:localStorage.length})');
+  assert.match(badset.text, /形式が想定と違う/);
+  assert.equal(badset.wrong, false);
+  assert.equal(badset.local, 0);
+  console.log('Edge実行確認: モバイル390px、デスクトップ、誤った合言葉、WebCrypto復号、記録しない項目の表示、noindex、未記憶、失敗の切り分けを検証');
 } finally {
   socket.close();
 }
