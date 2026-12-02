@@ -1,5 +1,8 @@
 # 個人データと秘密情報は公開リポジトリへ入れない
 .env
+# 鍵・合言葉を入れ替えたときの控え（.env.bak・.env.local など）も入れない。見本だけは公開する
+.env.*
+!.env.example
 data/
 dist/
 dist.tmp/
