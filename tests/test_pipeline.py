@@ -27,8 +27,8 @@ def pc(**overrides):
 
 
 def daily(**overrides):
-    base = {"bed": "22:32", "wake": "07:16", "night": 524, "deep": 77, "light": 354, "rem": 93,
-            "in_bed": 0, "lower": 60, "upper": 60, "state": "確定", "note": None, "steps": 7971}
+    base = {"bed": "23:00", "wake": "07:00", "night": 480, "deep": 100, "light": 280, "rem": 100,
+            "in_bed": 0, "lower": 60, "upper": 60, "state": "確定", "note": None, "steps": 5000}
     base.update(overrides)
     return base
 
@@ -386,10 +386,10 @@ class StartDateTests(unittest.TestCase):
 
 class SleepSegmentTests(unittest.TestCase):
     def test_sessions_are_clipped_to_the_calendar_day(self):
-        sessions = [session("2026-11-09T22:32:00+09:00", "2026-11-10T07:16:00+09:00"),
-                    session("2026-11-10T08:40:00+09:00", "2026-11-10T09:10:00+09:00", "採用（段階なし）"),
-                    session("2026-11-10T21:48:00+09:00", "2026-11-11T07:14:00+09:00")]
-        self.assertEqual(sleep_segments(DAY, sessions), [[0, 436, "s"], [520, 550, "u"], [1308, 1440, "s"]])
+        sessions = [session("2026-11-09T23:00:00+09:00", "2026-11-10T07:00:00+09:00"),
+                    session("2026-11-10T13:00:00+09:00", "2026-11-10T13:30:00+09:00", "採用（段階なし）"),
+                    session("2026-11-10T22:00:00+09:00", "2026-11-11T07:00:00+09:00")]
+        self.assertEqual(sleep_segments(DAY, sessions), [[0, 420, "s"], [780, 810, "u"], [1320, 1440, "s"]])
 
     def test_duplicates_and_unconfirmed_sessions_are_excluded(self):
         sessions = [session("2026-11-10T01:00:00+09:00", "2026-11-10T02:00:00+09:00", "重複（別記録）"),
@@ -415,18 +415,18 @@ class RecordTests(unittest.TestCase):
         record = build_record(DAY, pc(), self.daily(), sessions)
         self.assertEqual(record["sleep"]["state"], "confirmed")
         self.assertEqual((record["sleep"]["lower"], record["sleep"]["upper"]), (60, 60))
-        self.assertEqual(record["steps"], 7971)
+        self.assertEqual(record["steps"], 5000)
         self.assertNotIn("warnings", record)
         mismatched = build_record(DAY, pc(), self.daily(in_bed=200, upper=200), sessions)
         self.assertIn("一致しません", mismatched["warnings"][0])
 
     def test_day_without_any_known_value_is_not_recorded(self):
         self.assertIsNone(build_record(DAY, None, None, []))
-        self.assertIsNone(build_record(DAY, None, {"state": "記録なし", "note": "元データなし", "steps": 3618}, []))
+        self.assertIsNone(build_record(DAY, None, {"state": "記録なし", "note": "元データなし", "steps": 1000}, []))
         self.assertIsNone(build_record(DAY, None, {"state": "未同期", "lower": 400, "upper": 430}, []))
 
     def test_unknown_side_is_left_out_instead_of_zero(self):
-        no_sleep = build_record(DAY, pc(), {"state": "記録なし", "note": "元データなし", "steps": 3618}, [])
+        no_sleep = build_record(DAY, pc(), {"state": "記録なし", "note": "元データなし", "steps": 1000}, [])
         self.assertEqual(set(no_sleep), {"date", "pc", "steps"})
         no_pc = build_record(DAY, None, daily(), [])
         self.assertEqual(set(no_pc), {"date", "sleep", "steps"})
@@ -507,15 +507,15 @@ class NotionParsingTests(unittest.TestCase):
 
     def test_daily_rows(self):
         title = {"type": "title", "title": [{"plain_text": "2026-11-10"}]}
-        rich = {"type": "rich_text", "rich_text": [{"plain_text": "22:"}, {"plain_text": "32"}]}
+        rich = {"type": "rich_text", "rich_text": [{"plain_text": "23:"}, {"plain_text": "00"}]}
         pages = [self.page(**{**self.blank_daily(), "日付": title, "就寝時刻": rich,
-                              "睡眠時間（暦日・下限）（分）": {"type": "number", "number": 568},
-                              "睡眠時間（暦日・上限）（分）": {"type": "number", "number": 598},
+                              "睡眠時間（暦日・下限）（分）": {"type": "number", "number": 500},
+                              "睡眠時間（暦日・上限）（分）": {"type": "number", "number": 530},
                               "睡眠集計状態": {"type": "select", "select": {"name": "一部不明"}},
                               "睡眠集計メモ": {"type": "rich_text", "rich_text": []},
                               "歩数": {"type": "number", "number": None}})]
         row = parse_daily(pages)["2026-11-10"]
-        self.assertEqual((row["bed"], row["lower"], row["upper"], row["state"]), ("22:32", 568, 598, "一部不明"))
+        self.assertEqual((row["bed"], row["lower"], row["upper"], row["state"]), ("23:00", 500, 530, "一部不明"))
         self.assertIsNone(row["note"])
         self.assertIsNone(row["steps"])
         with self.assertRaises(CollectError):
@@ -552,15 +552,15 @@ class NotionParsingTests(unittest.TestCase):
     def test_session_rows(self):
         def rich(value):
             return {"type": "rich_text", "rich_text": [{"plain_text": value}]}
-        pages = [self.page(**{"開始日時": rich("2026-11-10T21:48:00+09:00"), "終了日時": rich("2026-11-11T07:14:00+09:00"),
+        pages = [self.page(**{"開始日時": rich("2026-11-10T22:00:00+09:00"), "終了日時": rich("2026-11-11T07:00:00+09:00"),
                               "判定": {"type": "select", "select": {"name": "採用"}}}),
-                 self.page(**{"開始日時": rich("2026-11-10T08:40:00+09:00"), "終了日時": rich("2026-11-10T09:10:00+09:00"),
+                 self.page(**{"開始日時": rich("2026-11-10T13:00:00+09:00"), "終了日時": rich("2026-11-10T13:30:00+09:00"),
                               "判定": {"type": "select", "select": None}}),
                  self.page(**{"開始日時": {"type": "rich_text", "rich_text": []}, "終了日時": rich("x"),
                               "判定": {"type": "select", "select": None}})]
         sessions, unreadable = parse_sessions(pages)
         self.assertEqual(unreadable, 0)
-        self.assertEqual([item["start"][11:16] for item in sessions], ["08:40", "21:48"])
+        self.assertEqual([item["start"][11:16] for item in sessions], ["13:00", "22:00"])
         self.assertEqual([item["verdict"] for item in sessions], [None, "採用"])
 
 
@@ -1001,6 +1001,34 @@ class ReviewRegressionTests(unittest.TestCase):
             envelope = json.loads((Path(folder) / "out" / build.DATA_FILE).read_text(encoding="utf-8"))
         dataset = json.loads(encrypt.decrypt(envelope, sample.PASSPHRASE))
         self.assertEqual(dataset["end"], "2026-11-19")   # 記録の最終日（11/10）ではなく、ビルド対象の最終日
+
+
+class FixturePrivacyTests(unittest.TestCase):
+    """フィクスチャが実際の記録の写しになっていないこと（data/days/ がある端末でだけ確かめる）。
+
+    失敗しても実際の値は表示しない。比べるのは睡眠の値の組と、日付・歩数の組だけ。
+    """
+
+    def test_fixtures_do_not_copy_saved_records(self):
+        from pipeline.config import DAYS_DIR
+        files = sorted(DAYS_DIR.glob("*.json")) if DAYS_DIR.is_dir() else []
+        if not files:
+            self.skipTest("data/days/ がないため照合しない")
+        keys = ("bed", "wake", "night", "deep", "light", "rem")
+        fixture = daily()
+        fixture_sleep = tuple(fixture[key] for key in keys)
+        copied = 0
+        for path in files:
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            sleep = record.get("sleep") if isinstance(record, dict) else None
+            if isinstance(sleep, dict):
+                copied += tuple(sleep.get(key) for key in keys) == fixture_sleep
+            if isinstance(record, dict) and record.get("date") == DAY.isoformat():
+                copied += record.get("steps") == fixture["steps"]
+        self.assertEqual(copied, 0, "テストのフィクスチャが実際の記録と一致しています（値は表示しません）")
 
 
 if __name__ == "__main__":
